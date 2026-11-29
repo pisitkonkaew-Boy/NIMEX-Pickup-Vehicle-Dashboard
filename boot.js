@@ -173,6 +173,22 @@ async function start(){
   try{ await loadScript('share.js?v=' + (window.PICKUP_V || 1)); await loadScript('app.js?v=' + (window.PICKUP_V || 1)); }
   catch(e){ bootMsg('<h1>โหลดหน้าเว็บไม่สำเร็จ</h1><p>ลองเปิดหน้านี้ใหม่อีกครั้ง</p>'); }
 }
+/* NIMEX Fleet Hub: รับไฟล์จาก "ศูนย์เติมไฟล์" ของ Hub — ใช้ตัวอ่านไฟล์และการบันทึกเดิมของหน้านี้ทั้งหมด ไม่มีสูตรใหม่
+   plan(files) = อ่านไฟล์แล้วคืนตัวอย่าง · commit() = บันทึกแบบเดียวกับปุ่ม "บันทึกลงระบบ" (ไม่โหลดหน้าใหม่) */
+var HUBP = null;
+window.NX_IMPORT = { v:1, accepts:['NIMEX016267'],
+  ready: function(){ return !!window.__PICKUP_ADMIN && !!window.XLSX && !!window.__PICKUP_DATA; },
+  plan: async function(files){
+    var all = [], names = [], bad = [];
+    for(var i = 0; i < files.length; i++){ try{ all = all.concat(await parseFile(files[i])); names.push(files[i].name); }catch(e){ bad.push(files[i].name + ': ' + e.message); } }
+    HUBP = names.length && all.length ? { rows: all, names: names } : null;
+    return { ok: !!HUBP, html: (names.length ? planHtml(all, names).html : '') + (bad.length ? '<p class="badt">' + esc(bad.join(' · ')) + '</p>' : '') };
+  },
+  commit: async function(){
+    if(!HUBP) return { ok:false, msg:'ไม่มีข้อมูลให้บันทึก' };
+    try{ await saveRows(HUBP.rows, HUBP.names, function(){}); HUBP = null; return { ok:true }; }
+    catch(e){ return { ok:false, msg:'บันทึกไม่สำเร็จ: ' + (e.message === 'denied' ? 'รหัสผู้ดูแลไม่ถูกต้องหรือหมดอายุ' : e.message === 'busy' ? 'ระบบกำลังบันทึกงานอื่น ลองใหม่อีกครั้ง' : e.message) }; }
+  } };
 window.addEventListener('hashchange', function(){ if(location.hash === '#admin' && !window.__PICKUP_ADMIN) location.reload(); });
 start();
 })();
