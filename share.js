@@ -20,14 +20,14 @@ var BW = [
 var BWK = {}; BW.forEach(function(b){ BWK[b.k] = b; SECS.push([b.k, 'ดีสุด/แย่สุด: ' + b.t]); });
 var BW_MIN_TRIPS = 5;   // ทะเบียนที่มีน้อยกว่านี้ไม่นำมาจัดอันดับ (อัตราแกว่งมาก)
 var picked = new Set(['kpi','trend','dc','cust']);
-// ผลต่างเทียบช่วงก่อน: ดี = เขียว แย่ = แดง (ไม่ใช้สีน้ำเงินสำหรับ "ดี")
-var LIGHT = { ink:'#0b1f3f', muted:'#55657f', line:'#dbe3f0', panel:'#ffffff', s:['#1d57b8','#b8860b','#6e93d6','#b8334a','#2f8f8f'], bad:'#c0392b', good:'#18864b' };
+// ผลต่างเทียบช่วงก่อน: ดี = น้ำเงิน แย่ = แดง (ไม่ใช้สีน้ำเงินสำหรับ "ดี")
+var LIGHT = { ink:'#0b1f3f', muted:'#55657f', line:'#dbe3f0', panel:'#ffffff', s:['#1d57b8','#b8860b','#6e93d6','#b8334a','#2f8f8f'], bad:'#c0392b', good:'#1d57b8' };
 // [ปรับ 14/11/2569] เกรด A–F (ยังซ่อนไว้ ผู้ดูแลเปิดเองที่หน้าต่างแชร์ → "แสดงเกรด A–F") ค่าบันทึกใน Sheet: settings.showGrade
 var GRADE = {
   on: { t:'Ontime %', cut:[[95,'A'],[90,'B'],[85,'C'],[80,'D']], hi:true,  note:'A ≥95 · B ≥90 · C ≥85 · D ≥80 · F <80' },
   de: { t:'Delay %',  cut:[[5,'A'],[10,'B'],[15,'C'],[20,'D']],  hi:false, note:'A ≤5 · B ≤10 · C ≤15 · D ≤20 · F >20' },
 };
-var GRADE_C = { A:'#18864b', B:'#5aa469', C:'#d4a017', D:'#e07b39', F:'#c0392b' };
+var GRADE_C = { A:'#1d57b8', B:'#6e93d6', C:'#d4a017', D:'#e07b39', F:'#c0392b' };
 function gradeOf(kind, rate){ var G = GRADE[kind], v = rate * 100; for(var i = 0; i < G.cut.length; i++){ if(G.hi ? v >= G.cut[i][0] : v <= G.cut[i][0]) return G.cut[i][1]; } return 'F'; }
 function showGrade(){ var D = window.__PICKUP_DATA; return !!(D && D.settings && D.settings.showGrade); }
 var AB_C = '#b8860b', CC_C = '#1d57b8';
@@ -194,7 +194,7 @@ function kpiPiece(w, h){
   var K = kpiData(), gap = 14, natCh = 182, sh = 70, rows = w > 900 ? 1 : 2, cols = 6 / rows;
   if(h && h > 520){ sh = 96; } var statH = rows * sh + (rows - 1) * gap, ch = h ? Math.min(Math.max(natCh, h - statH - gap), 300) : natCh, cw = (w - 2 * gap) / 3, s = '', vf = ch > 230 ? 50 : 38, oy = h ? Math.max(0, (h - ch - gap - statH) / 2) : 0;
   K.main.forEach(function(t, i){
-    var x = i * (cw + gap), dc = t.d ? (t.d.up === null ? '#cfdcf2' : t.d.up ? '#9fe3c4' : '#ffb3bf') : '#cfdcf2';
+    var x = i * (cw + gap), dc = t.d ? (t.d.up === null ? '#cfdcf2' : t.d.up ? '#8fb8ff' : '#ffb3bf') : '#cfdcf2';
     s += '<g transform="translate(' + x + ' ' + oy + ')"><rect width="' + cw + '" height="' + ch + '" rx="14" fill="#0a2a5e"/><rect y="' + (ch - 5) + '" width="' + cw + '" height="5" fill="' + t.bar + '"/>' +
       '<circle cx="26" cy="26" r="16" fill="#d4af37"/>' + svgI(t.ic, 15, 15, 22, '#0a2a5e', 2.4) +
       '<text x="' + cw / 2 + '" y="' + (ch * .19 + 4) + '" text-anchor="middle" font-size="16" fill="#e6d79c">' + esc(t.l) + '</text>' +
@@ -504,7 +504,7 @@ function oldPanelSvg(k, X, x, y, pw, ch){
     var cnt = { A:0, B:0, C:0, D:0, F:0 }; P.rows.forEach(function(r){ cnt[gradeOf('on', r.val)]++; });
     items = ['A','B','C','D','F'].map(function(k){ return { t:'เกรด ' + k, v:cnt[k], c:GRADE_C[k] }; }); ttl = 'สัดส่วนเกรด Ontime % รายทะเบียน (' + fmtInt(P.rows.length) + ' คัน)';
   } else {
-    var k0 = X.K.cur; items = [{ t:'Ontime', v:k0.ontime, c:'#18864b' }, { t:'Delay', v:k0.delay, c:'#c0392b' }, { t:'กำลังเข้าคลัง', v:k0.pending, c:'#9aa7bb' }]; ttl = 'สัดส่วนสถานะเที่ยว (' + fmtInt(k0.total) + ' เที่ยว)';
+    var k0 = X.K.cur; items = [{ t:'Ontime', v:k0.ontime, c:'#1d57b8' }, { t:'Delay', v:k0.delay, c:'#c0392b' }, { t:'กำลังเข้าคลัง', v:k0.pending, c:'#9aa7bb' }]; ttl = 'สัดส่วนสถานะเที่ยว (' + fmtInt(k0.total) + ' เที่ยว)';
   }
   var tot = items.reduce(function(a, c){ return a + c.v; }, 0), R = Math.min(PH / 2 - 6, 118), dx = 20 + R + 10, dy = IN + PH / 2 - 4;
   var b4 = donutSvg(dx, dy, R, R * .58, items) + '<text x="' + dx + '" y="' + (dy + 4) + '" text-anchor="middle" font-size="26" font-weight="700" fill="#0b1f3f">' + fmtInt(tot) + '</text><text x="' + dx + '" y="' + (dy + 26) + '" text-anchor="middle" font-size="13" fill="#55657f">' + (X.grade ? 'คัน' : 'เที่ยว') + '</text>';
@@ -528,7 +528,7 @@ function info169Old(){
   b += oldPanelSvg('trend', X, m, top, pw, ch) + oldPanelSvg('dc', X, m + pw + g, top, pw, ch) + oldPanelSvg('bills', X, m, top + ch + g, pw, ch) + oldPanelSvg('donut', X, m + pw + g, top + ch + g, pw, ch);
   // แถบท้าย: หมายเหตุสูตร
   var n1 = 'Ontime % = เที่ยวที่กลับถึง DC ไม่เกินเวลาตัด ÷ เที่ยวทั้งหมด · Delay % = เที่ยวที่กลับหลังเวลาตัด ÷ เที่ยวทั้งหมด · ล่าช้าเฉลี่ย = นาทีเกินเวลาตัด (นับไม่เกิน 22:00) เฉลี่ยเฉพาะเที่ยวล่าช้า · บิล/ชิ้นต่อคัน = รวม ÷ จำนวนเที่ยว',
-      n2 = 'วันทำการ จันทร์–เสาร์ · เทียบช่วงก่อนด้วยจำนวนวันทำการเท่ากัน · เขียว = ดีขึ้น แดง = แย่ลง' + (X.grade ? ' · เกรด Ontime %: ' + GRADE.on.note + ' · Delay %: ' + GRADE.de.note : '') + (isNewPlan() ? ' · แผนใหม่: เฉพาะสินค้าแห้งของลูกค้าในแผน กลุ่มทันตัดตามเวลา DC กลุ่มตกตัด 20:00' : '') + ' · ข้อมูลจากรายงาน NIMEX016267';
+      n2 = 'วันทำการ จันทร์–เสาร์ · เทียบช่วงก่อนด้วยจำนวนวันทำการเท่ากัน · น้ำเงิน = ดีขึ้น แดง = แย่ลง' + (X.grade ? ' · เกรด Ontime %: ' + GRADE.on.note + ' · Delay %: ' + GRADE.de.note : '') + (isNewPlan() ? ' · แผนใหม่: เฉพาะสินค้าแห้งของลูกค้าในแผน กลุ่มทันตัดตามเวลา DC กลุ่มตกตัด 20:00' : '') + ' · ข้อมูลจากรายงาน NIMEX016267';
   b += '<rect y="' + (H - foot) + '" width="' + W + '" height="' + foot + '" fill="#0a2a5e"/><rect y="' + (H - foot) + '" width="' + W + '" height="3" fill="#d4af37"/>' +
     '<text x="' + W / 2 + '" y="' + (H - foot + 22) + '" text-anchor="middle" font-size="13.5" fill="#dfe8f7">' + esc(n1) + '</text><text x="' + W / 2 + '" y="' + (H - foot + 42) + '" text-anchor="middle" font-size="13" fill="#e6d79c">' + esc(n2) + '</text>';
   return wrapSvg(W, H, sheetHead(W, head, 'h169') + b);
@@ -622,7 +622,7 @@ function summaryText(){
       sec('🏆 ดีสุด/แย่สุด ' + M.t + ' ราย' + G.D.t + (M.hi ? ' (สูง = ดี)' : ' (ต่ำ = ดี)'));
       if(!G.n){ L.push('ข้อมูลไม่พอจัดอันดับ (มี ' + G.rows.length + ' รายการ)'); return; }
       var line = function(r){ var g = gradeTxt(M, r); return r.name + (G.D.id === 'plate' ? ' (' + fmtInt(r.n) + ' เที่ยว)' : '') + ': ' + bwVal(M, r) + (g ? ' เกรด ' + g : '') + (r.d ? ' ' + r.d.txt + mark(r.d) : ''); };
-      G.best.forEach(function(r, i){ L.push('🟢 ดีสุด ' + (i + 1) + ' ' + line(r)); });
+      G.best.forEach(function(r, i){ L.push('🔵 ดีสุด ' + (i + 1) + ' ' + line(r)); });
       G.worst.forEach(function(r, i){ L.push('🔴 แย่สุด ' + (i + 1) + ' ' + line(r)); });
     });
   });
@@ -830,7 +830,7 @@ function wireFleet(){
 }
 // ===================== [เพิ่ม 26/11/2569] แผนใหม่ · เทียบ 3 DC (หน้าเว็บ + อินโฟ 16:9 + อินโฟแบบยาว) =====================
 // ใช้กติกาแผนใหม่เสมอ (ไม่ขึ้นกับปุ่มแผนเดิม/แผนใหม่) · ทุก DC ในช่วงวันที่เลือก (ไม่ใช้ตัวกรอง DC) · ช่วงก่อนหน้าคิดแบบแผนใหม่เหมือนกัน
-var P3COL = { '691':'#0a2a5e', '610':'#b8860b', '621':'#2f8f8f' }, P3ALT = ['#6e4fb8', '#b8334a', '#3b7a2a'];
+var P3COL = { '691':'#0a2a5e', '610':'#b8860b', '621':'#2f8f8f' }, P3ALT = ['#6e4fb8', '#b8334a', '#1d57b8'];
 var P3G = '#1d57b8', P3B = '#c0392b';
 function p3Trips(from, to){ return state.trips.filter(function(t){ return t.dateKey && t.dateKey >= from && t.dateKey <= to; }); }
 function p3Model(){
@@ -1147,6 +1147,15 @@ function renderInfoOpts(){
   }
   el.innerHTML = h;
 }
+/* ผลราย DC (A4 แนวตั้ง): ใช้ buildDcTableModel / computeKPISet เดิม ไม่คำนวณใหม่ */
+function dcPageList(keys){
+  var M = dcExportModel(), S = scopeText(), K = { on:['ontimePct','Ontime %',1], de:['delayPct','Delay %',-1] };
+  return keys.map(function(k){ var f = K[k][0], v = function(o){ return o && o.k && o.k.total ? o.k[f] * 100 : null; };
+    return { file:'DC-' + k, sys:'Pickup Vehicle', kpi:{ name:K[k][1], dim:S.scope, unit:'%', dec:1, dir:K[k][2], grade: showGrade() ? function(x){ return gradeOf(k, x / 100); } : null, critTxt: showGrade() ? 'เกรด ' + GRADE[k].note : '' },
+      period:{ th:S.gran, label:S.range, prev:S.has ? S.cmp : '' }, total:{ v:v(M.sum), pv:M.sum.prev ? v(M.sum.prev) : null },
+      rows:M.rows.map(function(r){ return { name:r.label, v:v(r), n:r.k.total, pv:r.prev ? v(r.prev) : null }; }), unitN:'เที่ยว', logo:logoSrc(), fontCss:fontCss() }; });
+}
+function nxdcBox(){ if(!window.NXDC) return; var h = document.querySelector('#shareModalOverlay .xbtns:not(.fl-btns)'); if(h) NXDC.ui(h, { kpis:[['on','Ontime %'],['de','Delay %']], build:dcPageList, save:saveFile, stamp:stamp, say:xsay }); }
 function openShare(){
   INFO.mode = '';
   var S = scopeText();
@@ -1157,7 +1166,7 @@ function openShare(){
     '<p class="checks-h">ตั้งค่า</p><label class="wide"><input type="checkbox" id="gradeToggle"' + (showGrade() ? ' checked' : '') + '> แสดงเกรด A–F (Ontime %, Delay %) — บันทึกลงระบบ</label>';
   document.getElementById('shareText').value = summaryText();
   xsay('');
-  renderInfoOpts(); renderFleetOpts();
+  renderInfoOpts(); renderFleetOpts(); nxdcBox();
   document.getElementById('shareModalOverlay').classList.add('open');
 }
 async function doExport(a){

@@ -473,7 +473,7 @@ window.Core = {
 
 var THAI_MONTHS_ABBR = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 var STATUS_LABEL = { ontime:'Ontime', delay:'Delay', pending:'กำลังเข้าคลัง', 'no-cutoff':'ไม่มีเวลาอ้างอิง' };
-var STATUS_COLOR = { ontime:'#2F6F5E', delay:'#D64545', pending:'#64748B', 'no-cutoff':'#1D5FCC' };
+var STATUS_COLOR = { ontime:'#1d57b8', delay:'#D64545', pending:'#64748B', 'no-cutoff':'#1D5FCC' };
 var DC_PALETTE = ['#1D5FCC','#5B8DEF','#0B2A4A','#7FA8E8','#274B6D','#9FC1F2'];
 var PRODUCT_LABEL = { 'แห้ง':'AB', 'เย็น':'CC' };
 var PRODUCT_COLOR = { 'แห้ง':'#C2540A', 'เย็น':'#0B4F9C' };

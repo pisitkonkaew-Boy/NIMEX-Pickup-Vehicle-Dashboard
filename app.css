@@ -314,7 +314,7 @@ body.is-admin .admin-badge{display:inline-flex}
 .cmp-note{font-size:13px;color:var(--muted);margin-top:-6px}
 .cmp-note b{color:var(--ink);font-weight:500}
 .kpi-cmp{font-size:12.5px;font-weight:600;line-height:1.3;min-height:1.3em}
-.kpi-row .kpi-cmp .up{color:#9fe3c4}.kpi-row .kpi-cmp .down{color:#ffb3bf}.kpi-row .kpi-cmp .flat{color:#cfdcf2;font-weight:500}
+.kpi-row .kpi-cmp .up{color:#8fb8ff}.kpi-row .kpi-cmp .down{color:#ffb3bf}.kpi-row .kpi-cmp .flat{color:#cfdcf2;font-weight:500}
 .kpi-row2 .kpi-cmp .up{color:var(--good)}.kpi-row2 .kpi-cmp .down{color:var(--bad)}.kpi-row2 .kpi-cmp .flat{color:var(--muted);font-weight:500}
 .kpi-row2 .kpi-cmp{order:0}
 td.good{color:var(--good)}td.badt{color:var(--bad)}
