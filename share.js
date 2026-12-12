@@ -1083,6 +1083,7 @@ function p3DelaySet_(M0, ttl, lab){
 }
 window.__pickupP3Export = async function(kind){
   try{
+    if(kind === 'all'){ var sa = p3DelaySet(p3Model(), 'AB แห้ง · รายละเอียดเที่ยววิ่งทั้งหมด', '📋 เที่ยววิ่ง (รถ AB) · ลูกค้าในแผน (● แดง = Delay · น้ำเงิน = Ontime)', 'all'); for(var a = 0; a < sa.length; a++) saveFile(p3Stamp() + '-AllTrips' + (sa.length > 1 ? '-p' + (a + 1) : '') + '.png', await toPng(sa[a], 2)); if(!window.__testSave) showToast('ดาวน์โหลดรายละเอียดเที่ยววิ่ง AB แล้ว ' + sa.length + ' ภาพ'); return; }   // [เพิ่ม 12/12/2569]
     if(kind === 'delay'){ var set = p3DelaySet(); for(var i = 0; i < set.length; i++) saveFile(p3Stamp() + '-DelayList' + (set.length > 1 ? '-p' + (i + 1) : '') + '.png', await toPng(set[i], 2)); if(!window.__testSave) showToast('ดาวน์โหลดสรุปเที่ยวล่าช้าแล้ว ' + set.length + ' ภาพ'); return; }
     if(kind === 'long'){ saveFile(p3Stamp() + '-Long.png', await toPng(p3Svg('long'), 2)); if(!window.__testSave) showToast('ดาวน์โหลดอินโฟแบบยาวแล้ว'); return; }
     var c = p3Svg(kind); saveFile(p3Stamp() + '-16x9.png', await toPng(c, 2)); if(!window.__testSave) showToast('ดาวน์โหลดอินโฟแล้ว'); }
