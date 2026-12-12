@@ -536,8 +536,8 @@ function info169Old(){
 // ===================== [ปรับ 25/11/2569] อินโฟกราฟิก 16:9: เลือก แผนเดิม / แผนใหม่ / เลือกเอง =====================
 var IPC = [['o_cards','แผนเดิม','การ์ด KPI 8 ใบ','c'], ['o_trend','แผนเดิม','แนวโน้ม Ontime %','p'], ['o_dc','แผนเดิม','Ontime % ราย DC (AB/CC)','p'], ['o_bills','แผนเดิม','บิล/คัน และ ชิ้น/คัน ราย DC','p'], ['o_donut','แผนเดิม','สัดส่วนสถานะ + ทะเบียนต่ำสุด','p'],
            ['n_cards','แผนใหม่','การ์ด Ontime % 3 กลุ่ม','c'], ['n_t','แผนใหม่','กรอบเที่ยว','p'], ['n_c','แผนใหม่','กรอบลูกค้า','p'], ['n_b','แผนใหม่','กรอบบิล','p'], ['n_i','แผนใหม่','กรอบกล่อง','p']];
-var INFO = { mode:'', pick:['n_cards','n_t','o_dc'] };
-try{ var _ip = JSON.parse(localStorage.getItem('pickup-info-pick') || 'null'); if(Array.isArray(_ip) && _ip.length) INFO.pick = _ip; }catch(e){}
+var INFO = { mode:'', pick:['n_cards','n_t'] };
+try{ var _ip = JSON.parse(localStorage.getItem('pickup-info-pick') || 'null'); if(Array.isArray(_ip)){ _ip = _ip.filter(function(k){ return k[0] !== 'o'; }); if(_ip.length) INFO.pick = _ip; } }catch(e){}   // [ปรับ 12/12/2569] ตัดตัวเลือกแผนเดิมออก
 var HEAD_TAG = null;
 function infoMax(pick){ return pick.indexOf('o_cards') !== -1 && pick.indexOf('n_cards') !== -1 ? 2 : 4; }
 function infoPanels(pick){ return IPC.filter(function(p){ return p[3] === 'p' && pick.indexOf(p[0]) !== -1 && (p[0][0] === 'o' || hasPlan()); }).map(function(p){ return p[0]; }).slice(0, infoMax(pick)); }
@@ -1140,10 +1140,10 @@ window.__pickupCCExport = async function(kind){
 function renderInfoOpts(){
   var el = document.getElementById('infoOpts'); if(!el) return;
   var md = infoMode(), hp = hasPlan(), rad = function(v, t, dis){ return '<label class="' + (md === v ? 'on' : '') + (dis ? ' dis' : '') + '"><input type="radio" name="infoMode" value="' + v + '"' + (md === v ? ' checked' : '') + (dis ? ' disabled' : '') + '> ' + t + '</label>'; };
-  var h = '<p class="checks-h">อินโฟกราฟิก 16:9 · เลือกว่าจะส่งอะไร</p><div class="info-seg">' + rad('old', 'แผนเดิม') + rad('new', 'แผนใหม่', !hp) + rad('custom', 'เลือกเอง') + '</div>';
+  var h = '<p class="checks-h">อินโฟกราฟิก 16:9 · เลือกว่าจะส่งอะไร</p><div class="info-seg">' + (hp ? '' : rad('old', 'ภาพรวม')) + rad('new', 'สรุปผล', !hp) + rad('custom', 'เลือกเอง') + '</div>';
   if(md === 'custom'){
     var grp = function(pl){ return '<p class="checks-h">' + pl + '</p>' + IPC.filter(function(p){ return p[1] === pl; }).map(function(p){ var dis = p[0][0] === 'n' && !hp; return '<label' + (dis ? ' class="dis"' : '') + '><input type="checkbox" data-ipick="' + p[0] + '"' + (INFO.pick.indexOf(p[0]) !== -1 && !dis ? ' checked' : '') + (dis ? ' disabled' : '') + '> ' + (p[3] === 'c' ? '🔷 ' : '') + p[2] + '</label>'; }).join(''); };
-    h += '<div class="checks">' + grp('แผนเดิม') + grp('แผนใหม่') + '</div><p class="info-note">รวมใน 1 ภาพ: แถวการ์ด (🔷) อยู่บน กรอบ/กราฟเรียงด้านล่าง สูงสุด 4 กรอบ (ถ้าเลือกการ์ดทั้ง 2 แผน ได้ 2 กรอบ)</p>';
+    h += '<div class="checks">' + grp('แผนใหม่') + '</div><p class="info-note">รวมใน 1 ภาพ: แถวการ์ด (🔷) อยู่บน กรอบ/กราฟเรียงด้านล่าง สูงสุด 4 กรอบ</p>';
   }
   el.innerHTML = h;
 }

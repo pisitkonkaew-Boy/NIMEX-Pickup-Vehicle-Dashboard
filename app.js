@@ -3,7 +3,7 @@
 /* ===== NIMEX shell glue: layout only (tabs, segments, menu, theme, cover). No calculations here. ===== */
 (function(){
   var root=document.documentElement, KEY='nimex-pickup-theme';
-  var TITLES={tabDashboard:'ภาพรวมรถเข้ารับสินค้า',tabCompare:'เปรียบเทียบผล',tabTrips:'รายละเอียดรายเที่ยว',tabAnalysis:'ผลการวิเคราะห์',tabProblems:'สรุปปัญหา (Delay / กำลังเข้าคลัง)',tabSettings:'ตั้งค่า'};
+  var TITLES={tabDashboard:'ภาพรวมรถเข้ารับสินค้า',tabCompare:'เปรียบเทียบผล',tabPlan3:'AB แห้ง · เทียบ DC',tabPlanCC:'CC เย็น · เทียบ DC',tabTrips:'รายเที่ยว',tabAnalysis:'จัดอันดับ',tabProblems:'สาเหตุล่าช้า (Delay / กำลังเข้าคลัง)',tabSettings:'ตั้งค่า'};
   var $=function(id){return document.getElementById(id)};
 
   /* ---- theme ---- */
@@ -797,7 +797,7 @@ function planRelabelDom(root){
   root = root || document.getElementById('appRoot') || document.body;
   var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, on = isNewPlan();
   while((n = w.nextNode())){
-    var pe = n.parentNode; if(pe && (pe.nodeName === 'SCRIPT' || pe.nodeName === 'STYLE' || pe.nodeName === 'TEXTAREA' || (pe.closest && pe.closest('#tabSettings, #tabPlanCC')))) continue;   // หน้าตั้งค่ายังเป็น AB/CC (เวลาตัดตามสินค้า)
+    var pe = n.parentNode; if(pe && (pe.nodeName === 'SCRIPT' || pe.nodeName === 'STYLE' || pe.nodeName === 'TEXTAREA' || (pe.closest && pe.closest('#tabSettings, #tabPlanCC, .no-relabel')))) continue;   // หน้าตั้งค่ายังเป็น AB/CC (เวลาตัดตามสินค้า)
     var orig = __planTextOrig.get(n);
     if(on){ var src = orig !== undefined ? orig : n.nodeValue, nv = planLabel(src); if(nv !== src){ if(orig === undefined) __planTextOrig.set(n, src); if(n.nodeValue !== nv) n.nodeValue = nv; } }
     else if(orig !== undefined){ n.nodeValue = orig; __planTextOrig.delete(n); }
@@ -3215,7 +3215,7 @@ async function savePlanRows(rows, msg){
   if(!window.__pickupSavePlan) throw new Error('ระบบบันทึกแผนยังไม่พร้อม');
   await window.__pickupSavePlan(rows);
   window.__PICKUP_DATA.plan = rows; loadPlan(rows);
-  if(isNewPlan() || state.planMode === 'new') setPlanMode(PLAN.rows.length ? state.planMode : 'old', true); else renderPlanSettings();
+  setPlanMode('new', true);
   if(msg) showToast(msg);
 }
 var planUi = { q:'', g:'', prefill:null, sort:{} };
@@ -3298,7 +3298,7 @@ function renderPlanSettings(){
 function escapeHtml(x){ return String(x === null || x === undefined ? '' : x).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
 function wirePlan(){
   var acts = document.querySelector('.acts');
-  if(acts && !document.getElementById('planSeg')){
+  if(false && acts && !document.getElementById('planSeg')){   // [ปรับ 12/12/2569] เอาปุ่มแผนเดิม/แผนใหม่ออก
     var seg = document.createElement('div'); seg.className = 'plan-seg'; seg.id = 'planSeg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'เลือกแผนที่ใช้วัดผล');
     seg.innerHTML = '<button type="button" data-plan="old">แผนเดิม</button><button type="button" data-plan="new">แผนใหม่</button>';
     acts.insertBefore(seg, acts.firstChild);
@@ -3382,7 +3382,6 @@ function wirePlan(){
       showToast('ใส่ ' + o.code + ' ' + o.name + ' ในฟอร์มแล้ว · เลือกกลุ่ม/เวลา แล้วกด "+ เพิ่มเข้าแผน"');
     }
   });
-  if(state.planMode === 'new' && !PLAN.rows.length) state.planMode = 'old';
   if(isNewPlan()) setPlanMode('new', true); else { renderPlanBoxes(); renderPlanSettings(); }
 }
 
@@ -3406,7 +3405,7 @@ function init(){
     state.draftDcCutoffs = JSON.parse(JSON.stringify(loadedSettings.dcCutoffs));
 
     loadPlan((window.__PICKUP_DATA && window.__PICKUP_DATA.plan) || []);
-    try{ state.planMode = localStorage.getItem('pickup-plan') === 'new' ? 'new' : 'old'; }catch(pErr){ state.planMode = 'old'; }
+    state.planMode = 'new';   // [ปรับ 12/12/2569] ใช้แผนใหม่อย่างเดียว (ถ้ายังไม่มีแผนลูกค้า isNewPlan() จะคืน false เอง)
     var raw = (window.__PICKUP_DATA && window.__PICKUP_DATA.rows) || [];
     processRawRows(raw);
     buildZoneOptions();
