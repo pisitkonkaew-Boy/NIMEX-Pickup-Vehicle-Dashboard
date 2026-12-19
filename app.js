@@ -1211,7 +1211,7 @@ function renderTable(baseTrips){
     tr.innerHTML =
       '<td>' + dateKeyToLabel(t.dateKey) + '</td>' +
       '<td>' + dcShortLabel(t.dc) + '</td>' +
-      '<td class="mono">' + (t.plate||'-') + '</td>' +
+      '<td class="mono">' + (t.plate||'-') + (function(x){ return x ? ' <span class="product-tag tag-cross" title="ประเภทรถจากประวัติ: แห้ง ' + x.d + ' / เย็น ' + x.c + ' เที่ยว">🔁 ' + x.label + '</span>' : ''; })(tripCross(t)) + '</td>' +
       '<td>' + t.tripNo + '</td>' +
       '<td>' + (t.vehicleType||'-') + '</td>' +
       '<td>' + (t.dominantProduct ? '<span class="product-tag tag-'+(t.dominantProduct==='แห้ง'?'ab':'cc')+(t.productInferred?' inferred" title="เที่ยวนี้ไม่มีข้อมูลบิล/ชิ้น ใช้สินค้าจากประวัติทะเบียน (ไม่มีประวัติ = AB)':'')+'">'+PRODUCT_LABEL[t.dominantProduct]+(t.productInferred?'*':'')+'</span>' : '-') + '</td>' +
@@ -3015,6 +3015,40 @@ function qtyModel(){
 }
 function qtyEst(dcCode, li){ var r = qtyModel().get(dcCode + '|' + etaCustKey(li)); return r && (r.b || r.i) ? r : null; }
 window.__pickupForecast = pvForecast;
+// [เพิ่ม 19/12/2569] ประเภทรถ (รถแห้ง/รถเย็น) จากประวัติของทะเบียน: นับเที่ยวที่รับสินค้าแห้ง/เย็นทั้งหมดที่มีในระบบ
+// ≥ 70% เป็นประเภทใด = รถประเภทนั้น · รถใหม่ (มีเที่ยวเดียว) = ประเภทของงานที่รับ · เที่ยวที่สินค้าไม่ตรงประเภทรถ = รถเย็นรับแห้ง / รถแห้งรับเย็น
+var TK_CACHE = { src:null, m:null };
+function tkPlate(p){ return String(p || '').replace(/\s+/g, ''); }
+function tkProd(items){
+  var dv = 0, cv = 0, ps = {};
+  items.forEach(function(i){ dv += i.dryBills + i.dryItems; cv += i.coldBills + i.coldItems; if(i.productType) ps[i.productType] = 1; });
+  if(dv > 0 || cv > 0) return dv >= cv ? 'แห้ง' : 'เย็น';
+  var k = Object.keys(ps); return k.length === 1 ? k[0] : null;
+}
+function truckKinds(){
+  var src = state.allLineItems || state.lineItems || [];
+  if(TK_CACHE.src === src && TK_CACHE.m) return TK_CACHE.m;
+  var T = new Map();
+  src.forEach(function(li){ if(!li.b || !li.dispatch) return; var k = li.b + '|' + tkPlate(li.plate) + '|' + li.dispatch.dateKey; if(!T.has(k)) T.set(k, []); T.get(k).push(li); });
+  var C = new Map();
+  T.forEach(function(items, k){ var pr = tkProd(items), pl = k.split('|')[1]; if(!pr || !pl) return; var o = C.get(pl) || { d:0, c:0 }; if(pr === 'แห้ง') o.d++; else o.c++; C.set(pl, o); });
+  var M = new Map();
+  C.forEach(function(o, pl){ var n = o.d + o.c; o.n = n; o.kind = o.d / n >= 0.7 ? 'แห้ง' : o.c / n >= 0.7 ? 'เย็น' : 'ผสม'; M.set(pl, o); });
+  TK_CACHE.src = src; TK_CACHE.m = M; return M;
+}
+function tripCross(t){
+  if(!t) return null;
+  var o = truckKinds().get(tkPlate(t.plate)); if(!o || o.kind === 'ผสม') return null;
+  // ใช้รายการต้นฉบับ (แผนใหม่ย้ายบิล/ชิ้นไปช่อง AB/CC ตามกลุ่มลูกค้า จึงใช้ state.lineItems ตัดสินสินค้าไม่ได้)
+  var src = state.allLineItems || state.lineItems || [];
+  if(!TK_CACHE.idx || TK_CACHE.idxSrc !== src){ TK_CACHE.idx = new Map(); src.forEach(function(li){ TK_CACHE.idx.set(li.idx, li); }); TK_CACHE.idxSrc = src; }
+  var its = (t.lineItemIdx || []).map(function(ix){ return TK_CACHE.idx.get(ix); }).filter(Boolean), pr = tkProd(its);
+  if(!pr || pr === o.kind) return null;
+  return { kind:o.kind, prod:pr, d:o.d, c:o.c, n:o.n, label: o.kind === 'เย็น' ? 'รถเย็นรับแห้ง' : 'รถแห้งรับเย็น' };
+}
+window.__pickupTruckKind = function(plate){ return truckKinds().get(tkPlate(plate)) || null; };
+window.__pickupTripCross = tripCross;
+
 window.__pickupQtyEst = qtyEst;
 function planStats(trips){
   var Z = function(){ return { t:{ n:0, on:0, de:0, pe:0, fc:0, fon:0 }, c:{ n:0, on:0, de:0, pe:0, fc:0 }, b:{ n:0, on:0, de:0, pe:0, est:0 }, i:{ n:0, on:0, de:0, pe:0, est:0 }, cuSet:new Set(), cu:0 }; };

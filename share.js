@@ -1004,7 +1004,7 @@ function p3ListBody(items, x0, y0, w){
     } else if(it.k === 'trip'){
       var t = it.x.t, gl = it.x.g === 'c' ? 'CC' : it.x.g === 't' ? 'กลุ่มทัน' : 'กลุ่มตก', gc = it.x.g === 't' || it.x.g === 'c' ? P3G : '#1a1a1a';
       b += '<rect x="' + x0 + '" y="' + (y + 6) + '" width="' + w + '" height="34" rx="8" fill="#f1f4fa"/>' +
-        '<text x="' + (x0 + 14) + '" y="' + (y + 29) + '" font-size="15" fill="#0b1f3f"><tspan font-weight="700">' + (t.dispatch ? t.dispatch.d + '/' + t.dispatch.mo : '') + ' · ' + esc(t.plate) + '</tspan>' + (t.tripNo > 1 ? '<tspan dx="8" font-weight="700" fill="#b8860b">[รอบ ' + t.tripNo + ']</tspan>' : '') + '<tspan dx="10" fill="#55657f">' + esc(flFit(flStrip(t.routes[0]) || '', it.x.fc || it.x.st === 'pe' ? 230 : 330, 15)) + '</tspan>' +
+        '<text x="' + (x0 + 14) + '" y="' + (y + 29) + '" font-size="15" fill="#0b1f3f"><tspan font-weight="700">' + (t.dispatch ? t.dispatch.d + '/' + t.dispatch.mo : '') + ' · ' + esc(t.plate) + '</tspan>' + (t.tripNo > 1 ? '<tspan dx="8" font-weight="700" fill="#b8860b">[รอบ ' + t.tripNo + ']</tspan>' : '') + (function(x){ return x ? '<tspan dx="8" font-weight="700" fill="#6e4fb8">🔁 ' + x.label + '</tspan>' : ''; })(window.__pickupTripCross ? window.__pickupTripCross(t) : null) + '<tspan dx="10" fill="#55657f">' + esc(flFit(flStrip(t.routes[0]) || '', it.x.fc || it.x.st === 'pe' ? 230 : 330, 15)) + '</tspan>' +
         '<tspan dx="10" fill="' + gc + '" font-weight="700">' + gl + '</tspan>' + p3D2D(it.x) + '<tspan dx="10" fill="#55657f">ตัด ' + flMin(it.x.cut) + ' →</tspan><tspan dx="6" fill="' + p3OverC(it.x)[1] + '" font-weight="700">' + esc(p3OverC(it.x)[0]) + '</tspan></text>' +
         p3T(nx[0], y + 29, fmtInt(it.b), 15, '#0b1f3f', 700, 'end') + p3T(nx[1], y + 29, fmtInt(it.i), 15, '#0b1f3f', 700, 'end') + p3T(nx[2], y + 29, '฿' + fmtInt(Math.round(it.rev)), 15, '#0b1f3f', 700, 'end');
     } else {
@@ -1097,6 +1097,7 @@ window.__pickupP3Export = async function(kind){
 
 // ===================== [เพิ่ม 26/11/2569] แผนใหม่ CC (สินค้าเย็น) · กลุ่มเดียว = ทัน Cut off ตามเวลา CC ของ DC =====================
 // เฉพาะรถ CC (สินค้าส่วนใหญ่ของเที่ยวเป็นเย็น) · ลูกค้าทุกราย · สถานะเที่ยวตามสูตรเดิม (เวลาตัด CC ของ DC) · ไม่ใช้รายชื่อแผน AB
+A.ccStats = function(T){ return ccStats(T); };   // [เพิ่ม 19/12/2569] ให้ NIMEX Hub เรียกตัวเดียวกับหน้า CC (ไม่ต้องคัดลอกกติกา)
 function ccStats(T){
   var Z = function(){ return { n:0, on:0, de:0, pe:0, fc:0, fon:0, est:0 }; }, R = { all:{ t:Z(), c:Z(), b:Z(), i:Z() }, trips:[] }, L = new Map();
   (state.allLineItems || state.lineItems).forEach(function(li){ L.set(li.idx, li); });

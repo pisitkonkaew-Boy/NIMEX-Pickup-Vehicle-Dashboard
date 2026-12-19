@@ -525,3 +525,7 @@ tr.plan-edit td{background:var(--panel2,rgba(212,175,55,.08));border-left:3px so
 .p3-empty{padding:40px;text-align:center;color:var(--muted)}
 .ci-km{display:inline-flex;align-items:center;gap:6px;font-size:14px}.ci-km input{width:80px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--card,#fff);color:inherit}
 .ci-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}.ci-stats div{border:1px solid var(--line);border-radius:12px;padding:12px 14px}.ci-stats b{display:block;font-size:24px}.ci-stats span{font-size:13px;color:var(--muted)}
+
+/* [19/12/2569] รถเย็นรับแห้ง / รถแห้งรับเย็น */
+.product-tag.tag-cross{background:#efe9fb;color:#6e4fb8;border:1px solid #d8ccf3;font-family:inherit;white-space:nowrap}
+:root[data-theme="dark"] .product-tag.tag-cross{background:#2a2147;color:#cbb8ff;border-color:#4a3b7a}
