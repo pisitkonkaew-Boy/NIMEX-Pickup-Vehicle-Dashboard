@@ -374,6 +374,8 @@ function buildTrips(lineItems, reportEndDateKey, cutoffOverrides, excludedCustom
     let dominantProduct = null, productInferred = false;
     if (dryVolume > 0 || coldVolume > 0) {
       dominantProduct = dryVolume >= coldVolume ? 'แห้ง' : 'เย็น';
+      // [ปรับ 19/12/2569] งานเย็นทั้งใบ (ประเภทลูกค้าเย็นทุกบรรทัด) แต่สแกนบิล/ชิ้นเข้าช่องแห้ง (รถเย็นรับแห้ง) → นับเป็นเที่ยว CC
+      if (dominantProduct === 'แห้ง' && items.every(i => i.productType === 'เย็น')) { dominantProduct = 'เย็น'; productTypes.clear(); productTypes.add('เย็น'); }
     } else {
       dominantProduct = __inferred.get(tkey) || 'แห้ง';
       productInferred = true;
@@ -701,9 +703,9 @@ function ccTripKeySet(){
   var m = new Map();
   state.allLineItems.forEach(function(li){
     if(!li.b) return; var k = li.b + '|' + String(li.plate || '').trim() + '|' + (li.dispatch ? li.dispatch.dateKey : '');
-    var o = m.get(k) || { d:0, c:0 }; o.d += li.dryBills + li.dryItems; o.c += li.coldBills + li.coldItems; m.set(k, o);
+    var o = m.get(k) || { d:0, c:0, allCold:true }; o.d += li.dryBills + li.dryItems; o.c += li.coldBills + li.coldItems; if(li.productType !== 'เย็น') o.allCold = false; m.set(k, o);
   });
-  var S = new Set(); m.forEach(function(o, k){ if(o.c > o.d) S.add(k); }); return S;
+  var S = new Set(); m.forEach(function(o, k){ if(o.c > o.d || o.allCold) S.add(k); }); return S;   // [ปรับ 19/12/2569] งานเย็นทั้งใบ = รถ CC
 }
 function planLineItems(){
   var out = [], CCK = ccTripKeySet();
@@ -3025,13 +3027,14 @@ function tkProd(items){
   if(dv > 0 || cv > 0) return dv >= cv ? 'แห้ง' : 'เย็น';
   var k = Object.keys(ps); return k.length === 1 ? k[0] : null;
 }
+function tkJob(items){ var ps = {}; items.forEach(function(i){ ps[i.productType || '?'] = 1; }); var k = Object.keys(ps); return k.length === 1 && k[0] !== '?' ? k[0] : null; }   // ประเภทงานในใบจัดรถ (แห้ง/เย็น ทั้งใบ)
 function truckKinds(){
   var src = state.allLineItems || state.lineItems || [];
   if(TK_CACHE.src === src && TK_CACHE.m) return TK_CACHE.m;
   var T = new Map();
   src.forEach(function(li){ if(!li.b || !li.dispatch) return; var k = li.b + '|' + tkPlate(li.plate) + '|' + li.dispatch.dateKey; if(!T.has(k)) T.set(k, []); T.get(k).push(li); });
   var C = new Map();
-  T.forEach(function(items, k){ var pr = tkProd(items), pl = k.split('|')[1]; if(!pr || !pl) return; var o = C.get(pl) || { d:0, c:0 }; if(pr === 'แห้ง') o.d++; else o.c++; C.set(pl, o); });
+  T.forEach(function(items, k){ var pr = tkJob(items) || tkProd(items), pl = k.split('|')[1]; if(!pr || !pl) return; var o = C.get(pl) || { d:0, c:0 }; if(pr === 'แห้ง') o.d++; else o.c++; C.set(pl, o); });
   var M = new Map();
   C.forEach(function(o, pl){ var n = o.d + o.c; o.n = n; o.kind = o.d / n >= 0.7 ? 'แห้ง' : o.c / n >= 0.7 ? 'เย็น' : 'ผสม'; M.set(pl, o); });
   TK_CACHE.src = src; TK_CACHE.m = M; return M;
