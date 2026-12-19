@@ -845,7 +845,7 @@ function p3Model(){
     dcs.forEach(function(d, i){ d.col = P3COL[d.code] || P3ALT[i % P3ALT.length]; d.rank = i + 1; });
     var bkk = pack(cur, prev, 'ภาพรวม BKK', dcs.length + ' DC');
     // Delay / กำลังเข้าคลัง ตามสถานะเที่ยวของแผนใหม่ (ตรงกับตัวเลขในการ์ด)
-    [bkk].concat(dcs).forEach(function(o){ o.delay = o.s.trips.filter(function(x){ return x.st === 'de'; }).length; o.pend = o.s.trips.filter(function(x){ return x.st === 'pe'; }).length; });
+    [bkk].concat(dcs).forEach(function(o){ o.delay = o.s.trips.filter(function(x){ return x.st === 'de' && !x.fc; }).length; o.pend = o.s.trips.filter(function(x){ return x.st === 'pe' || x.fc; }).length; });
     return { bkk:bkk, dcs:dcs, S:scopeText(), pp:pp };
   });
 }
@@ -869,7 +869,7 @@ function p3Card(o, x, y, w, h, lay, dark){
   var bw = lay === 'h' ? 520 : w - 40, bx = x + 20, by = y + 60, gw = 210, gx = bx + bw - gw;
   var on = p3p(s.all.t), d0 = p3d(s.all.t, p.all.t, dark);
   b += p3T(bx, by + 16, 'Ontime % (เที่ยว)', 14, mut) + p3T(bx, by + 66, on === null ? '–' : on.toFixed(2) + '%', 54, dark ? '#fff' : col, 700);
-  b += '<text x="' + bx + '" y="' + (by + 90) + '" font-size="14" fill="' + mut + '"><tspan font-weight="700" fill="' + d0[1] + '">' + d0[0] + '</tspan> จุด · ' + fmtInt(s.all.t.on) + '/' + fmtInt(s.all.t.n) + ' เที่ยว</text>';
+  b += '<text x="' + bx + '" y="' + (by + 90) + '" font-size="14" fill="' + mut + '"><tspan font-weight="700" fill="' + d0[1] + '">' + d0[0] + '</tspan> จุด · ' + fmtInt(s.all.t.on) + '/' + fmtInt(s.all.t.n) + ' เที่ยว' + (s.all.t.fc ? ' · ≈ คาดการณ์ ' + fmtInt(s.all.t.fc) : '') + '</text>';
   var rv = '฿' + fmtInt(Math.round(o.rev)), rc = o.hasPrev ? p3rc(o.rev, o.prevRev, dark) : ['–', '#9aa7bb'];
   b += p3T(bx, by + 122, '💰 รายได้', 14, mut) + p3T(bx, by + 160, rv, 36, dark ? '#f0d57a' : ink, 700) + p3T(bx + p3W(rv, 36) + 18, by + 158, rc[0], 16, rc[1], 700);
   if(o.cc){   // CC: กลุ่มเดียว → กรอบขวาเป็น Delay % และ คันสุดท้ายเข้าคลัง
@@ -958,7 +958,12 @@ function p3Uniq(svg, tag){ return svg.replace(/p3hd/g, 'p3hd' + tag).replace(/p3
 window.__pickupP3Render = p3Render;
 // ---------- รายการเที่ยวล่าช้า (ต่อท้ายอินโฟแบบยาว): เที่ยว + รายชื่อลูกค้าในแผน · บิล · กล่อง · บาท ----------
 var P3MODE = 'de';   // 'de' = เฉพาะเที่ยวล่าช้า · 'all' = เที่ยววิ่งทั้งหมด
+// [ปรับ 19/12/2569] "สรุปเที่ยวล่าช้า" รวมรถที่กำลังกลับเข้าคลัง (ยังไม่ถึงคลัง) ด้วย · มีเวลาประมาณการ = แสดงผลคาดการณ์
+function p3InList(x){ return P3MODE === 'all' || x.st === 'de' || x.st === 'pe' || !!x.fc; }
+function p3IsDe(x){ return x.st === 'de' && !x.fc; }
+function p3IsPe(x){ return x.st === 'pe' || !!x.fc; }
 function p3OverC(x){   // [ข้อความ, สี] ตามสถานะเที่ยว
+  if(x.fc){ var e = x.fc.eta; return ['≈ ' + e.etaHM + ' คาดการณ์ ' + (x.fc.st === 'on' ? '✓ ทัน' : '+' + fmtInt(x.fc.over) + ' น.'), x.fc.st === 'on' ? P3G : P3B]; }
   if(x.st === 'pe') return ['กำลังเข้าคลัง', '#55657f'];
   if(x.st === 'on'){ var t = x.t; if(!t.arriveDC) return ['Ontime', P3G]; return ['ถึง ' + String(t.arriveDC.hh).padStart(2, '0') + ':' + String(t.arriveDC.mi).padStart(2, '0') + (t.arriveCI ? ' เช็คอิน' : '') + ' ✓ ทัน', P3G]; }
   return [p3Over(x), P3B];
@@ -976,12 +981,12 @@ function p3D2D(x){   // เที่ยวที่มีลูกค้า D2D 
 function p3DelayItems(M){
   var out = [];
   M.dcs.forEach(function(d){
-    var L = d.s.trips.filter(function(x){ return P3MODE === 'all' || x.st === 'de'; }).sort(P3MODE === 'all'
+    var L = d.s.trips.filter(p3InList).sort(P3MODE === 'all'
       ? function(a, b){ return a.t.dateKey < b.t.dateKey ? -1 : a.t.dateKey > b.t.dateKey ? 1 : (a.t.dispatch ? a.t.dispatch.ms : 0) - (b.t.dispatch ? b.t.dispatch.ms : 0); }
-      : function(a, b){ return a.t.dateKey < b.t.dateKey ? -1 : a.t.dateKey > b.t.dateKey ? 1 : (b.t.arriveDC ? b.t.arriveDC.ms : 0) - (a.t.arriveDC ? a.t.arriveDC.ms : 0); });
+      : function(a, b){ return a.t.dateKey < b.t.dateKey ? -1 : a.t.dateKey > b.t.dateKey ? 1 : (p3IsPe(a) ? 1 : 0) - (p3IsPe(b) ? 1 : 0) || (b.t.arriveDC ? b.t.arriveDC.ms : 0) - (a.t.arriveDC ? a.t.arriveDC.ms : 0) || (a.fc ? a.fc.eta.eta : 0) - (b.fc ? b.fc.eta.eta : 0); });
     if(!L.length) return;
     var sum = function(k){ return L.reduce(function(a, x){ return a + x.cus.reduce(function(q, c){ return q + c[k]; }, 0); }, 0); };
-    out.push({ k:'dc', d:d, n:L.length, nd:L.filter(function(x){ return x.st === 'de'; }).length, b:sum('b'), i:sum('i'), rev:sum('rev'), h:62 });
+    out.push({ k:'dc', d:d, n:L.length, nd:L.filter(p3IsDe).length, np:L.filter(p3IsPe).length, b:sum('b'), i:sum('i'), rev:sum('rev'), h:62 });
     L.forEach(function(x){
       out.push({ k:'trip', d:d, x:x, b:x.cus.reduce(function(q, c){ return q + c.b; }, 0), i:x.cus.reduce(function(q, c){ return q + c.i; }, 0), rev:x.cus.reduce(function(q, c){ return q + c.rev; }, 0), h:40 });
       x.cus.slice().sort(function(a, b){ return (a.st === 'de' ? 0 : 1) - (b.st === 'de' ? 0 : 1) || b.b - a.b; }).forEach(function(c){ out.push({ k:'cus', d:d, c:c, h:28 }); });
@@ -994,19 +999,19 @@ function p3ListBody(items, x0, y0, w){
   var b = '', y = y0, nx = [x0 + w - 330, x0 + w - 215, x0 + w - 16];
   items.forEach(function(it){
     if(it.k === 'dc'){
-      b += '<rect x="' + x0 + '" y="' + (y + 8) + '" width="' + w + '" height="48" rx="12" fill="' + it.d.col + '"/>' + p3T(x0 + 18, y + 40, (P3MODE === 'all' ? '🚚 ' + esc(it.d.name) + ' · เที่ยววิ่ง ' + fmtInt(it.n) + ' เที่ยว · Delay ' + fmtInt(it.nd || 0) : '⏰ ' + esc(it.d.name) + ' · เที่ยวล่าช้า ' + fmtInt(it.n) + ' เที่ยว'), 20, '#fff', 700) +
+      b += '<rect x="' + x0 + '" y="' + (y + 8) + '" width="' + w + '" height="48" rx="12" fill="' + it.d.col + '"/>' + p3T(x0 + 18, y + 40, (P3MODE === 'all' ? '🚚 ' + esc(it.d.name) + ' · เที่ยววิ่ง ' + fmtInt(it.n) + ' เที่ยว · Delay ' + fmtInt(it.nd || 0) + (it.np ? ' · กำลังเข้าคลัง ' + fmtInt(it.np) : '') : '⏰ ' + esc(it.d.name) + ' · ล่าช้า ' + fmtInt(it.nd || 0) + ' · กำลังกลับเข้าคลัง ' + fmtInt(it.np || 0) + ' เที่ยว'), 20, '#fff', 700) +
         p3T(nx[0], y + 39, 'บิล ' + fmtInt(it.b), 15, '#fff', 600, 'end') + p3T(nx[1], y + 39, 'กล่อง ' + fmtInt(it.i), 15, '#fff', 600, 'end') + p3T(nx[2], y + 39, '฿' + fmtInt(Math.round(it.rev)), 15, '#fff', 700, 'end');
     } else if(it.k === 'trip'){
       var t = it.x.t, gl = it.x.g === 'c' ? 'CC' : it.x.g === 't' ? 'กลุ่มทัน' : 'กลุ่มตก', gc = it.x.g === 't' || it.x.g === 'c' ? P3G : '#1a1a1a';
       b += '<rect x="' + x0 + '" y="' + (y + 6) + '" width="' + w + '" height="34" rx="8" fill="#f1f4fa"/>' +
-        '<text x="' + (x0 + 14) + '" y="' + (y + 29) + '" font-size="15" fill="#0b1f3f"><tspan font-weight="700">' + (t.dispatch ? t.dispatch.d + '/' + t.dispatch.mo : '') + ' · ' + esc(t.plate) + '</tspan>' + (t.tripNo > 1 ? '<tspan dx="8" font-weight="700" fill="#b8860b">[รอบ ' + t.tripNo + ']</tspan>' : '') + '<tspan dx="10" fill="#55657f">' + esc(flFit(flStrip(t.routes[0]) || '', 330, 15)) + '</tspan>' +
+        '<text x="' + (x0 + 14) + '" y="' + (y + 29) + '" font-size="15" fill="#0b1f3f"><tspan font-weight="700">' + (t.dispatch ? t.dispatch.d + '/' + t.dispatch.mo : '') + ' · ' + esc(t.plate) + '</tspan>' + (t.tripNo > 1 ? '<tspan dx="8" font-weight="700" fill="#b8860b">[รอบ ' + t.tripNo + ']</tspan>' : '') + '<tspan dx="10" fill="#55657f">' + esc(flFit(flStrip(t.routes[0]) || '', it.x.fc || it.x.st === 'pe' ? 230 : 330, 15)) + '</tspan>' +
         '<tspan dx="10" fill="' + gc + '" font-weight="700">' + gl + '</tspan>' + p3D2D(it.x) + '<tspan dx="10" fill="#55657f">ตัด ' + flMin(it.x.cut) + ' →</tspan><tspan dx="6" fill="' + p3OverC(it.x)[1] + '" font-weight="700">' + esc(p3OverC(it.x)[0]) + '</tspan></text>' +
         p3T(nx[0], y + 29, fmtInt(it.b), 15, '#0b1f3f', 700, 'end') + p3T(nx[1], y + 29, fmtInt(it.i), 15, '#0b1f3f', 700, 'end') + p3T(nx[2], y + 29, '฿' + fmtInt(Math.round(it.rev)), 15, '#0b1f3f', 700, 'end');
     } else {
       var c = it.c, cg = c.g === 'c' ? '' : c.g === 't' ? 'ทัน' : 'ตก';
       b += '<circle cx="' + (x0 + 34) + '" cy="' + (y + 15) + '" r="4" fill="' + (c.st === 'de' ? P3B : c.st === 'on' ? P3G : '#9aa7bb') + '"/>' +
-        '<text x="' + (x0 + 48) + '" y="' + (y + 20) + '" font-size="14" fill="#0b1f3f">' + esc(flFit(c.name, w - 520, 14)) + '<tspan dx="10" font-size="12" font-weight="700" fill="' + (c.g === 't' ? P3G : '#1a1a1a') + '">' + cg + '</tspan><tspan dx="8" font-size="12" fill="' + (c.st === 'de' ? P3B : '#55657f') + '">' + (c.st === 'de' ? 'Delay' : c.st === 'on' ? 'Ontime' : 'กำลังเข้าคลัง') + '</tspan></text>' +
-        p3T(nx[0], y + 20, fmtInt(c.b), 14, '#55657f', 400, 'end') + p3T(nx[1], y + 20, fmtInt(c.i), 14, '#55657f', 400, 'end') + p3T(nx[2], y + 20, '฿' + fmtInt(Math.round(c.rev)), 14, '#55657f', 400, 'end');
+        '<text x="' + (x0 + 48) + '" y="' + (y + 20) + '" font-size="14" fill="#0b1f3f">' + esc(flFit(c.name, w - 560, 14)) + '<tspan dx="10" font-size="12" font-weight="700" fill="' + (c.g === 't' ? P3G : '#1a1a1a') + '">' + cg + '</tspan><tspan dx="8" font-size="12" fill="' + (c.st === 'de' ? P3B : '#55657f') + '">' + (c.fc ? 'คาดการณ์ ' : '') + (c.st === 'de' ? 'Delay' : c.st === 'on' ? 'Ontime' : 'กำลังเข้าคลัง') + '</tspan>' + (c.est ? '<tspan dx="8" font-size="12" fill="#b8860b">' + (c.estN ? 'บิล/กล่อง ≈ ประมาณการจากประวัติ ' + c.estN + ' ครั้ง' : 'ยังไม่มีบิล/กล่อง') + '</tspan>' : '') + '</text>' +
+        p3T(nx[0], y + 20, (c.est && c.estN ? '≈' : '') + fmtInt(c.b), 14, c.est ? '#b8860b' : '#55657f', 400, 'end') + p3T(nx[1], y + 20, (c.est && c.estN ? '≈' : '') + fmtInt(c.i), 14, c.est ? '#b8860b' : '#55657f', 400, 'end') + p3T(nx[2], y + 20, '฿' + fmtInt(Math.round(c.rev)), 14, '#55657f', 400, 'end');
       if(it.last) b += '<line x1="' + x0 + '" x2="' + (x0 + w) + '" y1="' + (y + it.h + 2) + '" y2="' + (y + it.h + 2) + '" stroke="#e3e9f3"/>';
     }
     y += it.h + (it.last ? 6 : 0);
@@ -1029,15 +1034,15 @@ function p3LastIn(o){
   return ks.length === 1 ? { big:hm(byDay[ks[0]]), sub:'คันสุดท้ายเข้าคลัง' } : { big:hm(avg), sub:'คันสุดท้ายเฉลี่ย · ช้าสุด ' + hm(byDay[mx]) + ' (' + (+mx.slice(8)) + '/' + (+mx.slice(5, 7)) + ')' };
 }
 function p3DelaySum(o){
-  var L = o.s.trips.filter(function(x){ return P3MODE === 'all' || x.st === 'de'; }), sum = function(k){ return L.reduce(function(a, x){ return a + x.cus.reduce(function(q, c){ return q + c[k]; }, 0); }, 0); };
-  return { n:L.length, nd:o.s.trips.filter(function(x){ return x.st === 'de'; }).length, tot:o.s.all.t.n, b:sum('b'), i:sum('i'), rev:sum('rev'), last:p3LastIn(o) };
+  var L = o.s.trips.filter(p3InList), sum = function(k){ return L.reduce(function(a, x){ return a + x.cus.reduce(function(q, c){ return q + c[k]; }, 0); }, 0); };
+  return { n:L.length, nd:o.s.trips.filter(p3IsDe).length, np:o.s.trips.filter(p3IsPe).length, tot:o.s.all.t.n, b:sum('b'), i:sum('i'), rev:sum('rev'), last:p3LastIn(o) };
 }
 function p3DelayTop(M, x0, y0, w){
   var b = '', S = p3DelaySum(M.bkk), bh = 150;
   // BKK
   b += '<rect x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + bh + '" rx="18" fill="url(#p3bkk)"/><rect x="' + (x0 + 20) + '" y="' + y0 + '" width="' + (w - 40) + '" height="4" fill="#d4af37"/>';
-  b += '<rect x="' + (x0 + 20) + '" y="' + (y0 + 20) + '" width="56" height="28" rx="14" fill="#d4af37"/>' + p3T(x0 + 48, y0 + 39, 'BKK', 14, '#0a2a5e', 700, 'middle') + p3T(x0 + 88, y0 + 43, P3MODE === 'all' ? 'ภาพรวม BKK · เที่ยววิ่งทั้งหมด' : 'ภาพรวม BKK · เที่ยวล่าช้า', 22, '#fff', 700);
-  b += '<text x="' + (x0 + 20) + '" y="' + (y0 + 118) + '"><tspan font-size="60" font-weight="700" fill="' + (P3MODE === 'all' ? '#fff' : '#ff9b8f') + '">' + fmtInt(S.n) + '</tspan><tspan dx="8" font-size="20" font-weight="600" fill="#fff">เที่ยว</tspan></text>' + (P3MODE === 'all' ? '<text x="' + (x0 + 24) + '" y="' + (y0 + 140) + '" font-size="14" fill="#c9d6ee">Delay <tspan font-weight="700" fill="#ff9b8f">' + fmtInt(S.nd) + '</tspan> เที่ยว (' + (S.tot ? (S.nd / S.tot * 100).toFixed(2) : '0.00') + '%)</text>' : p3T(x0 + 24, y0 + 140, 'จาก ' + fmtInt(S.tot) + ' เที่ยว (' + (S.tot ? (S.n / S.tot * 100).toFixed(2) : '0.00') + '%)', 14, '#c9d6ee'));
+  b += '<rect x="' + (x0 + 20) + '" y="' + (y0 + 20) + '" width="56" height="28" rx="14" fill="#d4af37"/>' + p3T(x0 + 48, y0 + 39, 'BKK', 14, '#0a2a5e', 700, 'middle') + p3T(x0 + 88, y0 + 43, P3MODE === 'all' ? 'ภาพรวม BKK · เที่ยววิ่งทั้งหมด' : 'ภาพรวม BKK · ล่าช้าและกำลังกลับเข้าคลัง', 22, '#fff', 700);
+  b += '<text x="' + (x0 + 20) + '" y="' + (y0 + 118) + '"><tspan font-size="60" font-weight="700" fill="' + (P3MODE === 'all' ? '#fff' : '#ff9b8f') + '">' + fmtInt(S.n) + '</tspan><tspan dx="8" font-size="20" font-weight="600" fill="#fff">เที่ยว</tspan></text>' + (P3MODE === 'all' ? '<text x="' + (x0 + 24) + '" y="' + (y0 + 140) + '" font-size="14" fill="#c9d6ee">Delay <tspan font-weight="700" fill="#ff9b8f">' + fmtInt(S.nd) + '</tspan> เที่ยว (' + (S.tot ? (S.nd / S.tot * 100).toFixed(2) : '0.00') + '%)' + (S.np ? ' · กำลังเข้าคลัง <tspan font-weight="700" fill="#fff">' + fmtInt(S.np) + '</tspan>' : '') + '</text>' : '<text x="' + (x0 + 24) + '" y="' + (y0 + 140) + '" font-size="14" fill="#c9d6ee">ล่าช้า <tspan font-weight="700" fill="#ff9b8f">' + fmtInt(S.nd) + '</tspan> · กำลังกลับเข้าคลัง <tspan font-weight="700" fill="#fff">' + fmtInt(S.np) + '</tspan> · จาก ' + fmtInt(S.tot) + ' เที่ยว</text>');
   var cx = x0 + 330, cw = (w - 330 - 20) / 4;
   [['บิล', fmtInt(S.b)], ['กล่อง', fmtInt(S.i)], ['บาท', '฿' + fmtInt(Math.round(S.rev))], [S.last ? S.last.sub.split(' · ')[0] : 'คันสุดท้ายเข้าคลัง', S.last ? S.last.big : '–']].forEach(function(c, i){
     var xx = cx + i * cw; b += '<line x1="' + xx + '" x2="' + xx + '" y1="' + (y0 + 66) + '" y2="' + (y0 + 136) + '" stroke="rgba(255,255,255,.2)"/>' + p3T(xx + 16, y0 + 86, esc(c[0]), 14, '#c9d6ee') + p3T(xx + 16, y0 + 126, esc(c[1]), i === 3 ? 34 : 30, i === 3 ? '#f0d57a' : '#fff', 700);
@@ -1049,7 +1054,7 @@ function p3DelayTop(M, x0, y0, w){
     var D = p3DelaySum(d), xx = x0 + i * (dw + g);
     b += '<rect x="' + xx + '" y="' + y + '" width="' + dw + '" height="' + dh + '" rx="16" fill="#fff" stroke="#dbe3f0"/><path d="M' + xx + ' ' + (y + 16) + 'a16 16 0 0 1 16 -16h' + (dw - 32) + 'a16 16 0 0 1 16 16v-8h-' + dw + 'z" fill="' + d.col + '"/>';
     b += p3T(xx + 18, y + 40, esc(d.name), 20, '#0b1f3f', 700) + p3T(xx + dw - 16, y + 38, 'DC ' + d.code, 12, '#55657f', 400, 'end');
-    b += '<text x="' + (xx + 18) + '" y="' + (y + 98) + '"><tspan font-size="48" font-weight="700" fill="' + (P3MODE === 'all' ? d.col : P3B) + '">' + fmtInt(D.n) + '</tspan><tspan dx="8" font-size="15" font-weight="600" fill="#55657f">' + (P3MODE === 'all' ? 'เที่ยววิ่ง' : 'เที่ยวล่าช้า') + '</tspan>' + (P3MODE === 'all' ? '<tspan x="' + (xx + 18) + '" dy="24" font-size="14" font-weight="700" fill="' + P3B + '">Delay ' + fmtInt(D.nd) + ' เที่ยว</tspan>' : '') + '</text>';
+    b += '<text x="' + (xx + 18) + '" y="' + (y + 98) + '"><tspan font-size="48" font-weight="700" fill="' + (P3MODE === 'all' ? d.col : P3B) + '">' + fmtInt(D.n) + '</tspan><tspan dx="8" font-size="15" font-weight="600" fill="#55657f">' + (P3MODE === 'all' ? 'เที่ยววิ่ง' : 'เที่ยว') + '</tspan><tspan x="' + (xx + 18) + '" dy="24" font-size="14" font-weight="700" fill="' + P3B + '">' + (P3MODE === 'all' ? 'Delay ' : 'ล่าช้า ') + fmtInt(D.nd) + '</tspan>' + (P3MODE === 'all' && !D.np ? '' : '<tspan dx="10" font-size="14" font-weight="700" fill="#55657f">กำลังเข้าคลัง ' + fmtInt(D.np) + '</tspan>') + '</text>';
     b += p3T(xx + dw - 16, y + 66, esc(D.last ? D.last.sub.split(' · ')[0] : 'คันสุดท้ายเข้าคลัง'), 12, '#55657f', 400, 'end') + p3T(xx + dw - 16, y + 100, D.last ? esc(D.last.big.replace(' (+1 วัน)', '+1')) : '–', 30, d.col, 700, 'end');
     if(D.last && D.last.sub.indexOf('ช้าสุด') !== -1) b += p3T(xx + dw - 16, y + 120, esc(D.last.sub.split(' · ')[1]), 11, '#55657f', 400, 'end');
     b += '<line x1="' + (xx + 18) + '" x2="' + (xx + dw - 18) + '" y1="' + (y + 134) + '" y2="' + (y + 134) + '" stroke="#e3e9f3"/>';
@@ -1057,7 +1062,7 @@ function p3DelayTop(M, x0, y0, w){
   });
   return { b:b, y:y + dh + 16 };
 }
-var P3LISTLAB = '📋 เที่ยวล่าช้า · ลูกค้าในแผน (● แดง = ลูกค้าที่ Delay)';
+var P3LISTLAB = '📋 เที่ยวล่าช้าและกำลังกลับเข้าคลัง · ลูกค้าในแผน (● แดง = Delay · ≈ = คาดการณ์)';
 function p3DelaySet(M0, ttl, lab, mode){
   P3MODE = mode || 'de';
   try{ return p3DelaySet_(M0, ttl, lab); } finally { P3MODE = 'de'; }
@@ -1065,8 +1070,8 @@ function p3DelaySet(M0, ttl, lab, mode){
 function p3DelaySet_(M0, ttl, lab){
   // [ปรับ 26/11/2569] แยกภาพ: สรุปผล (ปุ่มอินโฟแบบยาว) กับ สรุปเที่ยวล่าช้า (ปุ่มนี้) · ภาพแรกมีสรุป BKK + ราย DC (คันสุดท้ายเข้าคลัง) · ยาวเกินแบ่งหลายภาพ
   var M = M0 || p3Model(), items = p3DelayItems(M), W = 1240, m = 30, MAXH = 6400, out = [], top0 = 112 + 4;
-  P3LISTLAB = lab || '📋 เที่ยวล่าช้า · ลูกค้าในแผน (● แดง = ลูกค้าที่ Delay)';
-  var head = function(k, n){ return p3Head(W, M, ttl || 'แผนใหม่ · สรุปเที่ยวล่าช้า', 'ภาพรวม BKK · ราย DC · รายเที่ยว ลูกค้า บิล กล่อง บาท'); };
+  P3LISTLAB = lab || '📋 เที่ยวล่าช้าและกำลังกลับเข้าคลัง · ลูกค้าในแผน (● แดง = Delay · ≈ = คาดการณ์)';
+  var head = function(k, n){ return p3Head(W, M, ttl || 'แผนใหม่ · สรุปเที่ยวล่าช้าและกำลังกลับเข้าคลัง', 'ภาพรวม BKK · ราย DC · รายเที่ยว ลูกค้า บิล กล่อง บาท' + (P3MODE === 'all' ? '' : ' · ≈ = คาดการณ์')); };
   var T = p3DelayTop(M, m, top0, W - 2 * m), firstCap = MAXH - (T.y - 112) - 112 - 70 - 60, cap = MAXH - 112 - 70 - 60;
   var chunks = [], cur = [], h = 0;
   items.forEach(function(it){ var ih = it.h + (it.last ? 6 : 0), cp = chunks.length ? cap : firstCap; if(h + ih > cp && cur.length){ chunks.push(cur); cur = []; h = 0; } cur.push(it); h += ih; });
@@ -1074,8 +1079,8 @@ function p3DelaySet_(M0, ttl, lab){
   chunks.forEach(function(L, k){
     if(L.length && L[0].k !== 'dc'){ var dd = L[0].d, hd = items.filter(function(x){ return x.k === 'dc' && x.d === dd; })[0]; L = [{ k:'dc', d:dd, n:hd.n, b:hd.b, i:hd.i, rev:hd.rev, h:62 }].concat(L); }
     var y = k === 0 ? T.y : 116, body = k === 0 ? T.b : '';
-    if(L.length){ body += p3ListHeadRow(m, y, W - 2 * m).replace('📋 เที่ยวล่าช้า', P3MODE === 'all' ? '📋 รายละเอียดเที่ยววิ่ง' : '📋 รายการเที่ยวล่าช้า' + (chunks.length > 1 ? ' (' + (k + 1) + '/' + chunks.length + ')' : '')); var r2 = p3ListBody(L, m, y + 48, W - 2 * m); body += r2.b; y = r2.y; }
-    else body += p3T(W / 2, y + 40, 'ไม่มีเที่ยวล่าช้าในช่วงที่เลือก', 20, '#55657f', 400, 'middle'), y += 70;
+    if(L.length){ body += p3ListHeadRow(m, y, W - 2 * m).replace(/📋 เที่ยวล่าช้า(และกำลังกลับเข้าคลัง)?/, P3MODE === 'all' ? '📋 รายละเอียดเที่ยววิ่ง' : '📋 รายการเที่ยวล่าช้าและกำลังกลับเข้าคลัง' + (chunks.length > 1 ? ' (' + (k + 1) + '/' + chunks.length + ')' : '')); var r2 = p3ListBody(L, m, y + 48, W - 2 * m); body += r2.b; y = r2.y; }
+    else body += p3T(W / 2, y + 40, (P3MODE === 'all' ? 'ไม่มีเที่ยววิ่งในช่วงที่เลือก' : 'ไม่มีเที่ยวล่าช้าหรือกำลังกลับเข้าคลังในช่วงที่เลือก'), 20, '#55657f', 400, 'middle'), y += 70;
     var H2 = y + 20 + 42;
     out.push(wrapSvg(W, H2, head() + body + p3Foot(W, H2)));
   });
@@ -1084,7 +1089,7 @@ function p3DelaySet_(M0, ttl, lab){
 window.__pickupP3Export = async function(kind){
   try{
     if(kind === 'all'){ var sa = p3DelaySet(p3Model(), 'AB แห้ง · รายละเอียดเที่ยววิ่งทั้งหมด', '📋 เที่ยววิ่ง (รถ AB) · ลูกค้าในแผน (● แดง = Delay · น้ำเงิน = Ontime)', 'all'); for(var a = 0; a < sa.length; a++) saveFile(p3Stamp() + '-AllTrips' + (sa.length > 1 ? '-p' + (a + 1) : '') + '.png', await toPng(sa[a], 2)); if(!window.__testSave) showToast('ดาวน์โหลดรายละเอียดเที่ยววิ่ง AB แล้ว ' + sa.length + ' ภาพ'); return; }   // [เพิ่ม 12/12/2569]
-    if(kind === 'delay'){ var set = p3DelaySet(); for(var i = 0; i < set.length; i++) saveFile(p3Stamp() + '-DelayList' + (set.length > 1 ? '-p' + (i + 1) : '') + '.png', await toPng(set[i], 2)); if(!window.__testSave) showToast('ดาวน์โหลดสรุปเที่ยวล่าช้าแล้ว ' + set.length + ' ภาพ'); return; }
+    if(kind === 'delay'){ var set = p3DelaySet(); for(var i = 0; i < set.length; i++) saveFile(p3Stamp() + '-DelayList' + (set.length > 1 ? '-p' + (i + 1) : '') + '.png', await toPng(set[i], 2)); if(!window.__testSave) showToast('ดาวน์โหลดสรุปเที่ยวล่าช้าและกำลังกลับเข้าคลังแล้ว ' + set.length + ' ภาพ'); return; }
     if(kind === 'long'){ saveFile(p3Stamp() + '-Long.png', await toPng(p3Svg('long'), 2)); if(!window.__testSave) showToast('ดาวน์โหลดอินโฟแบบยาวแล้ว'); return; }
     var c = p3Svg(kind); saveFile(p3Stamp() + '-16x9.png', await toPng(c, 2)); if(!window.__testSave) showToast('ดาวน์โหลดอินโฟแล้ว'); }
   catch(err){ showToast('สร้างภาพไม่สำเร็จ: ' + (err && err.message || err)); }
@@ -1093,16 +1098,22 @@ window.__pickupP3Export = async function(kind){
 // ===================== [เพิ่ม 26/11/2569] แผนใหม่ CC (สินค้าเย็น) · กลุ่มเดียว = ทัน Cut off ตามเวลา CC ของ DC =====================
 // เฉพาะรถ CC (สินค้าส่วนใหญ่ของเที่ยวเป็นเย็น) · ลูกค้าทุกราย · สถานะเที่ยวตามสูตรเดิม (เวลาตัด CC ของ DC) · ไม่ใช้รายชื่อแผน AB
 function ccStats(T){
-  var Z = function(){ return { n:0, on:0, de:0, pe:0 }; }, R = { all:{ t:Z(), c:Z(), b:Z(), i:Z() }, trips:[] }, L = new Map();
+  var Z = function(){ return { n:0, on:0, de:0, pe:0, fc:0, fon:0, est:0 }; }, R = { all:{ t:Z(), c:Z(), b:Z(), i:Z() }, trips:[] }, L = new Map();
   (state.allLineItems || state.lineItems).forEach(function(li){ L.set(li.idx, li); });
+  var FC = window.__pickupForecast, QE = window.__pickupQtyEst;
   T.forEach(function(t){
-    var st = t.status === 'ontime' ? 'on' : t.status === 'delay' ? 'de' : 'pe', cs = new Map();
-    t.lineItemIdx.forEach(function(ix){ var li = L.get(ix); if(!li) return; var k = li.customerCode || li.customer; var o = cs.get(k) || { name:String(li.customer || '').trim() || 'D2D', g:'c', b:0, i:0, rev:0, st:st }; o.b += li.dryBills + li.coldBills; o.i += li.dryItems + li.coldItems; o.rev += li.revenue || 0; cs.set(k, o); });
-    cs.forEach(function(o, k){ if(!o.b && !o.i) cs.delete(k); });   // [ปรับ 26/11/2569] ลูกค้าที่บิลและกล่องเป็น 0 ไม่นับ/ไม่แสดง
+    var st = t.status === 'ontime' ? 'on' : t.status === 'delay' ? 'de' : 'pe', cs = new Map(), fc = null;
+    // [เพิ่ม 19/12/2569] รถยังไม่ถึงคลัง → คาดการณ์จากเวลาประมาณการถึงคลัง เทียบเวลาตัด CC ของ DC
+    if(st === 'pe' && FC){ fc = FC(t, t.cutoffMin); if(fc) st = fc.st; }
+    t.lineItemIdx.forEach(function(ix){ var li = L.get(ix); if(!li) return; var k = li.customerCode || li.customer; var o = cs.get(k) || { name:String(li.customer || '').trim() || 'D2D', g:'c', b:0, i:0, rev:0, st:st, fc:!!fc, li:li }; o.b += li.dryBills + li.coldBills; o.i += li.dryItems + li.coldItems; o.rev += li.revenue || 0; cs.set(k, o); });
+    cs.forEach(function(o, k){
+      if(!o.b && !o.i && !t.arriveDC){ var q = QE ? QE(t.dcCode, o.li) : null; o.est = true; if(q){ o.b = q.b; o.i = q.i; o.estN = q.n; } return; }   // [ปรับ 19/12/2569] รถกำลังไปรับ ยังไม่มีบิล/กล่อง → ประมาณการจากประวัติ
+      if(!o.b && !o.i) cs.delete(k);   // [ปรับ 26/11/2569] ลูกค้าที่บิลและกล่องเป็น 0 ไม่นับ/ไม่แสดง (เที่ยวที่ถึงคลังแล้ว)
+    });
     if(!cs.size) return;   // เที่ยวที่ลูกค้าเป็น 0 ทั้งหมด ไม่นับ
-    var A = R.all; A.t.n++; A.t[st]++;
-    cs.forEach(function(o){ A.c.n++; A.c[st]++; A.b.n += o.b; A.b[st] += o.b; A.i.n += o.i; A.i[st] += o.i; });
-    R.trips.push({ t:t, g:'c', st:st, cut:t.cutoffMin, cus:Array.from(cs.values()) });
+    var A = R.all; A.t.n++; A.t[st]++; if(fc){ A.t.fc++; if(st === 'on') A.t.fon++; }
+    cs.forEach(function(o){ A.c.n++; A.c[st]++; if(fc) A.c.fc++; A.b.n += o.b; A.b[st] += o.b; A.i.n += o.i; A.i[st] += o.i; if(o.est){ A.b.est += o.b; A.i.est += o.i; } });
+    R.trips.push({ t:t, g:'c', st:st, fc:fc, cut:t.cutoffMin, cus:Array.from(cs.values()) });
   });
   return R;
 }
@@ -1121,7 +1132,7 @@ function ccModel(){
     dcs.forEach(function(d, i){ d.col = P3COL[d.code] || P3ALT[i % P3ALT.length]; d.rank = i + 1; });
     var bkk = pack(cur, prev, 'ภาพรวม BKK', dcs.length + ' DC'); bkk.col = '#d4af37';
     [bkk].concat(dcs).forEach(function(o){ o.cc = true; });
-    [bkk].concat(dcs).forEach(function(o){ o.delay = o.s.trips.filter(function(x){ return x.st === 'de'; }).length; o.pend = o.s.trips.filter(function(x){ return x.st === 'pe'; }).length; });
+    [bkk].concat(dcs).forEach(function(o){ o.delay = o.s.trips.filter(function(x){ return x.st === 'de' && !x.fc; }).length; o.pend = o.s.trips.filter(function(x){ return x.st === 'pe' || x.fc; }).length; });
     return { bkk:bkk, dcs:dcs, S:scopeText(), pp:pp, cc:true, title:'แผนใหม่ CC · เทียบ ' + dcs.length + ' DC', sub:'เฉพาะรถ CC · ลูกค้าทุกราย (ไม่รวมลูกค้ายกเว้นกลับช้า) · ทัน Cut off ตามเวลา CC ของ DC' };
   })();
 }
@@ -1134,7 +1145,7 @@ window.__pickupCCRender = function(){
 window.__pickupCCExport = async function(kind){
   try{
     if(kind === 'all'){ var sa = p3DelaySet(ccModel(), 'แผนใหม่ CC · รายละเอียดเที่ยววิ่งทั้งหมด', '📋 เที่ยววิ่ง (รถ CC) · ลูกค้าทุกราย (● แดง = Delay · น้ำเงิน = Ontime)', 'all'); for(var a = 0; a < sa.length; a++) saveFile(ccStamp() + '-AllTrips' + (sa.length > 1 ? '-p' + (a + 1) : '') + '.png', await toPng(sa[a], 2)); if(!window.__testSave) showToast('ดาวน์โหลดรายละเอียดเที่ยววิ่ง CC แล้ว ' + sa.length + ' ภาพ'); return; }
-    if(kind === 'delay'){ var set = p3DelaySet(ccModel(), 'แผนใหม่ CC · สรุปเที่ยวล่าช้า', '📋 เที่ยวล่าช้า (รถ CC) · ลูกค้าทุกราย'); for(var i = 0; i < set.length; i++) saveFile(ccStamp() + '-DelayList' + (set.length > 1 ? '-p' + (i + 1) : '') + '.png', await toPng(set[i], 2)); if(!window.__testSave) showToast('ดาวน์โหลดสรุปเที่ยวล่าช้า CC แล้ว ' + set.length + ' ภาพ'); return; }
+    if(kind === 'delay'){ var set = p3DelaySet(ccModel(), 'แผนใหม่ CC · สรุปเที่ยวล่าช้าและกำลังกลับเข้าคลัง', '📋 เที่ยวล่าช้าและกำลังกลับเข้าคลัง (รถ CC) · ลูกค้าทุกราย (≈ = คาดการณ์)'); for(var i = 0; i < set.length; i++) saveFile(ccStamp() + '-DelayList' + (set.length > 1 ? '-p' + (i + 1) : '') + '.png', await toPng(set[i], 2)); if(!window.__testSave) showToast('ดาวน์โหลดสรุปเที่ยวล่าช้าและกำลังกลับเข้าคลัง CC แล้ว ' + set.length + ' ภาพ'); return; }
     saveFile(ccStamp() + (kind === 'long' ? '-Long' : '-16x9') + '.png', await toPng(p3Svg(kind, ccModel()), 2)); if(!window.__testSave) showToast('ดาวน์โหลดอินโฟ CC แล้ว');
   }catch(err){ showToast('สร้างภาพไม่สำเร็จ: ' + (err && err.message || err)); }
 };

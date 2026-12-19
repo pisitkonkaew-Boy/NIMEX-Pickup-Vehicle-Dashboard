@@ -273,9 +273,16 @@ function buildTrips(lineItems, reportEndDateKey, cutoffOverrides, excludedCustom
     }
     pre.sort((a, c) => a.ms - c.ms);
     const lastByPlate = new Map();
+    // [ปรับ 19/12/2569] ยังไม่มีบิล/ชิ้น: ใช้ประเภทสินค้าของงานในใบจัดรถ (คอลัมน์ประเภทลูกค้า แห้ง/เย็น) ก่อน → เที่ยวก่อนหน้าของทะเบียน → AB
+    // (รถเสริม/รถใหม่ที่ไม่มีประวัติ วิ่งงาน CC แต่ยังไม่สแกน เคยถูกนับเป็น AB จึงไม่ขึ้นในหน้า CC)
+    const jobProd = new Map();
+    for (const [b, items] of byB.entries()) {
+      const s = new Set(items.map(i => i.productType).filter(Boolean));
+      if (s.size === 1) jobProd.set(b, Array.from(s)[0]);
+    }
     for (const p of pre) {
       if (p.prod) { if (p.plate) lastByPlate.set(p.plate, p.prod); continue; }
-      __inferred.set(p.b, (p.plate && lastByPlate.get(p.plate)) || 'แห้ง');
+      __inferred.set(p.b, jobProd.get(p.b) || (p.plate && lastByPlate.get(p.plate)) || 'แห้ง');
     }
   }
   // [เพิ่ม 26/11/2569] แผนใหม่: เวลาเช็คอินกลับเข้า DC (รายงาน NIMEX016402) · จับคู่ DC + ทะเบียน + วันจัดรถ
@@ -2981,14 +2988,42 @@ function planPickStatus(t, cut){
   if(t.arriveDC.dateKey === t.dateKey) return t.arriveDC.timeOfDayMin <= cut ? 'on' : 'de';
   return t.arriveDC.dateKey < t.dateKey ? 'on' : 'de';
 }
+// [เพิ่ม 19/12/2569] รถที่ยังไม่ถึงคลัง: คาดการณ์ Ontime/Delay จากเวลาประมาณการถึงคลัง (ETA) เทียบเวลาตัดของกลุ่ม
+// ใช้ผลคาดการณ์จนกว่าจะมีเวลาถึงคลังจริงมาแทน · คาดการณ์ไม่ได้ (ไม่มีประวัติเลย) = กำลังเข้าคลัง ตามเดิม
+function pvForecast(t, cut){
+  if(!t || t.arriveDC || !t.dispatch || cut === null || cut === undefined) return null;
+  var e = tripEta(t); if(!e || e.etaMin === null || e.etaMin === undefined) return null;
+  return { st: e.etaMin <= cut ? 'on' : 'de', eta:e, over:e.etaMin - cut };
+}
+function planPickStatusF(t, cut){
+  var st = planPickStatus(t, cut); if(st !== 'pe') return { st:st };
+  var f = pvForecast(t, cut); return f ? { st:f.st, fc:f } : { st:'pe' };
+}
+// [เพิ่ม 19/12/2569] ประมาณการบิล/กล่องของลูกค้าที่ยังไม่มีตัวเลข (รถกำลังไปรับ ยังไม่สแกน) จากประวัติ: ค่ากลางของ 10 ครั้งล่าสุดที่มีตัวเลขของลูกค้ารายนี้ใน DC นี้
+var QTY_CACHE = { trips:null, m:null };
+function qtyModel(){
+  if(QTY_CACHE.trips === state.trips && QTY_CACHE.m) return QTY_CACHE.m;
+  var L = liByIdx(), H = new Map();
+  state.trips.slice().sort(function(a, b){ return (a.dispatch ? a.dispatch.ms : 0) - (b.dispatch ? b.dispatch.ms : 0); }).forEach(function(t){
+    if(!t.arriveDC) return; var m = new Map();
+    t.lineItemIdx.forEach(function(ix){ var i = L.get(ix); if(!i) return; var k = t.dcCode + '|' + etaCustKey(i), o = m.get(k) || { b:0, i:0 }; o.b += i.dryBills + i.coldBills; o.i += i.dryItems + i.coldItems; m.set(k, o); });
+    m.forEach(function(o, k){ if(!o.b && !o.i) return; if(!H.has(k)) H.set(k, []); H.get(k).push(o); });
+  });
+  var M = new Map();
+  H.forEach(function(a, k){ var r = a.slice(-10); M.set(k, { b:Math.round(etaMedian(r.map(function(x){ return x.b; }))), i:Math.round(etaMedian(r.map(function(x){ return x.i; }))), n:r.length }); });
+  QTY_CACHE = { trips:state.trips, m:M }; return M;
+}
+function qtyEst(dcCode, li){ var r = qtyModel().get(dcCode + '|' + etaCustKey(li)); return r && (r.b || r.i) ? r : null; }
+window.__pickupForecast = pvForecast;
+window.__pickupQtyEst = qtyEst;
 function planStats(trips){
-  var Z = function(){ return { t:{ n:0, on:0, de:0, pe:0 }, c:{ n:0, on:0, de:0, pe:0 }, b:{ n:0, on:0, de:0, pe:0 }, i:{ n:0, on:0, de:0, pe:0 }, cuSet:new Set(), cu:0 }; };
+  var Z = function(){ return { t:{ n:0, on:0, de:0, pe:0, fc:0, fon:0 }, c:{ n:0, on:0, de:0, pe:0, fc:0 }, b:{ n:0, on:0, de:0, pe:0, est:0 }, i:{ n:0, on:0, de:0, pe:0, est:0 }, cuSet:new Set(), cu:0 }; };
   var R = { all:Z(), t:Z(), l:Z(), trips:[] }, keys = new Set(trips.map(function(t){ return t.key; })), byTrip = new Map(), tripType = new Map();
   state.lineItems.forEach(function(li){
     if(!li.plan) return; var t = state.lineItemTripMap.get(li.idx); if(!t || !keys.has(t.key)) return;
     var p = li.plan, ck = p.dcCode + '|' + (p.code && p.code !== '-' ? p.code : 'N:' + planNormName(p.name));
     if(!byTrip.has(t.key)) byTrip.set(t.key, new Map());
-    var m = byTrip.get(t.key); if(!m.has(ck)) m.set(ck, { g: p.group === 'ทัน' ? 't' : 'l', b:0, i:0, rev:0, name:li.customer || p.name || ck });
+    var m = byTrip.get(t.key); if(!m.has(ck)) m.set(ck, { g: p.group === 'ทัน' ? 't' : 'l', b:0, i:0, rev:0, name:li.customer || p.name || ck, li:li });
     var o = m.get(ck); o.b += li.dryBills + li.coldBills; o.i += li.dryItems + li.coldItems; o.rev += li.revenue || 0;
     // ประเภทเที่ยวจากเลขที่ใบรายการ (หลักที่ 4): 5 = เข้ารับอย่างเดียว → กลุ่มทัน, 3 = กระจาย+เข้ารับ (ในสาย) → กลุ่มตก
     var ty = String(li.e || '').charAt(3); if(ty === '5' || ty === '3'){ if(!tripType.has(t.key)) tripType.set(t.key, {}); tripType.get(t.key)[ty] = 1; }
@@ -2997,17 +3032,19 @@ function planStats(trips){
     var m = byTrip.get(t.key); if(!m) return;
     var res = {};
     m.forEach(function(o, ck){
-      if(!o.b && !o.i) return;   // [ปรับ 26/11/2569] ลูกค้าที่บิลและกล่องเป็น 0 ไม่นับ/ไม่แสดงทุกมิติ
-      var st = planPickStatus(t, o.g === 't' ? resolveCutoffMinutes(t.dcCode, 'แห้ง', CUTOFF_OVERRIDES) : PLAN_LATE_CUTOFF); res[o.g] = st; o.st = st;
-      ['all', o.g].forEach(function(g){ var X = R[g]; X.c.n++; X.c[st]++; X.b.n += o.b; X.b[st] += o.b; X.i.n += o.i; X.i[st] += o.i; X.cuSet.add(ck); });
+      // [ปรับ 19/12/2569] รถยังไม่ถึงคลังและลูกค้ายังไม่มีบิล/กล่อง → ประมาณการจากประวัติ (o.est) · ไม่มีประวัติ = นับลูกค้า/เที่ยวไว้ก่อน บิล/กล่อง 0
+      if(!o.b && !o.i && !t.arriveDC){ var q = qtyEst(t.dcCode, o.li); o.est = true; if(q){ o.b = q.b; o.i = q.i; o.estN = q.n; } }
+      if(!o.b && !o.i && !o.est) return;   // [ปรับ 26/11/2569] ลูกค้าที่บิลและกล่องเป็น 0 ไม่นับ/ไม่แสดงทุกมิติ (เฉพาะเที่ยวที่ถึงคลังแล้ว)
+      var F = planPickStatusF(t, o.g === 't' ? resolveCutoffMinutes(t.dcCode, 'แห้ง', CUTOFF_OVERRIDES) : PLAN_LATE_CUTOFF), st = F.st; res[o.g] = st; o.st = st; o.fc = !!F.fc;
+      ['all', o.g].forEach(function(g){ var X = R[g]; X.c.n++; X.c[st]++; if(F.fc) X.c.fc++; X.b.n += o.b; X.b[st] += o.b; X.i.n += o.i; X.i[st] += o.i; if(o.est){ X.b.est += o.b; X.i.est += o.i; } X.cuSet.add(ck); });
     });
     if(!res.t && !res.l) return;   // เที่ยวที่ลูกค้าในแผนเป็น 0 ทั้งหมด ไม่นับ
     // เที่ยว: ยึดเวลารถ · 1 เที่ยวอยู่กลุ่มเดียวตามประเภทเที่ยว (ไม่มีเลขใบรายการ → มีลูกค้ากลุ่มทัน = ทัน ไม่งั้น ตก)
     // เข้ารับอย่างเดียวที่มีแต่ลูกค้ากลุ่มตก (ไม่มีกลุ่มทันเลย) → นับเป็นกลุ่มตก
     var tt = tripType.get(t.key) || {}, tg = tt['3'] ? 'l' : tt['5'] ? (res.t ? 't' : 'l') : (res.t ? 't' : 'l');
-    var a = planPickStatus(t, tg === 't' ? resolveCutoffMinutes(t.dcCode, 'แห้ง', CUTOFF_OVERRIDES) : PLAN_LATE_CUTOFF);
-    R[tg].t.n++; R[tg].t[a]++; R.all.t.n++; R.all.t[a]++;
-    R.trips.push({ t:t, g:tg, st:a, cut:tg === 't' ? resolveCutoffMinutes(t.dcCode, 'แห้ง', CUTOFF_OVERRIDES) : PLAN_LATE_CUTOFF, cus:Array.from(m.values()).filter(function(c){ return c.b || c.i; }) });   // รายเที่ยว (ใช้ในรายการเที่ยวล่าช้า)
+    var tcut = tg === 't' ? resolveCutoffMinutes(t.dcCode, 'แห้ง', CUTOFF_OVERRIDES) : PLAN_LATE_CUTOFF, FA = planPickStatusF(t, tcut), a = FA.st;
+    [R[tg].t, R.all.t].forEach(function(X){ X.n++; X[a]++; if(FA.fc){ X.fc++; if(a === 'on') X.fon++; } });
+    R.trips.push({ t:t, g:tg, st:a, fc:FA.fc || null, cut:tcut, cus:Array.from(m.values()).filter(function(c){ return c.b || c.i || c.est; }) });   // รายเที่ยว (ใช้ในรายการเที่ยวล่าช้า) · fc = ผลคาดการณ์
   });
   ['all','t','l'].forEach(function(g){ R[g].cu = R[g].cuSet.size; });
   return R;
@@ -3070,7 +3107,7 @@ function planViewHtml(trips){
       return '<tr><td><span class="pv-rk">' + (i + 1) + '</span>' + escapeHtml(r.label) + '</td><td class="r1">' + pvF2(r.v) + '%</td><td class="r2">' + (r.pv === null ? '<span class="pv-z">–</span>' : pvDelta(r.v - r.pv, ' จุด', true, true)) + '</td><td class="r3">' + fmtInt(r.on) + '/' + fmtInt(r.n) + '</td></tr>';
     }).join('') + '</table>';
     return '<div class="pv-kc"><b class="pv-kg" style="background:' + PV_GC[g] + ';color:' + PV_GT[g] + '">' + (g === 'all' ? 'รวม' : g === 't' ? 'กลุ่มทัน' : 'กลุ่มตก') + '</b><div class="pv-kl">Ontime % (เที่ยว)</div><div class="pv-kv">' + (c.n ? pvF2(v) + '%' : '–') + '</div>' +
-      '<div class="pv-kd">' + (pv === null ? '<span class="pv-z2">ไม่มีช่วงก่อนหน้า</span>' : pvDelta(v - pv, ' จุด', true, true) + ' <span>เทียบช่วงก่อน</span>') + '</div><div class="pv-ks">' + fmtInt(c.on) + ' จาก ' + fmtInt(c.n) + ' เที่ยว</div>' + list + '<i style="background:' + (g === 'l' ? '#000' : PV_GC[g]) + '"></i></div>';
+      '<div class="pv-kd">' + (pv === null ? '<span class="pv-z2">ไม่มีช่วงก่อนหน้า</span>' : pvDelta(v - pv, ' จุด', true, true) + ' <span>เทียบช่วงก่อน</span>') + '</div><div class="pv-ks">' + fmtInt(c.on) + ' จาก ' + fmtInt(c.n) + ' เที่ยว' + (c.fc ? ' · <span title="รถยังไม่ถึงคลัง ใช้เวลาประมาณการ แทนด้วยเวลาจริงเมื่อรถถึง">≈ รวมคาดการณ์ ' + fmtInt(c.fc) + ' เที่ยว</span>' : '') + '</div>' + list + '<i style="background:' + (g === 'l' ? '#000' : PV_GC[g]) + '"></i></div>';
   };
   var head = '<table class="pv-t pv-gh">' + cols + '<tr><td><div class="pv-ghb" style="background:#0a2a5e;color:#fff;text-align:left;padding-left:16px">แผนใหม่<div>เทียบ 3 มุมมอง</div></div></td>' +
     PV_G.map(function(g){ return '<td colspan="3"><div class="pv-ghb" style="background:' + PV_GC[g] + ';color:' + PV_GT[g] + '">' + PV_GN[g] + '<div>' + PV_GS[g] + '</div></div></td>'; }).join('') + '</tr></table>';
@@ -3079,7 +3116,7 @@ function planViewHtml(trips){
     box('👥', 'ลูกค้า', 'Ontime / Delay / กำลังเข้าคลัง นับครั้งที่เข้ารับลูกค้า (ลูกค้า 1 ราย ใน 1 เที่ยว = 1 ครั้ง) · วัดกับเวลาตัดของกลุ่มลูกค้า', rTotal('ลูกค้า (ราย)', 'cu') + rates('c')) +
     box('🧾', 'บิล', 'บิลของลูกค้าที่เข้ารับทันเวลา / ล่าช้า / กำลังเข้าคลัง', rTotal('บิลทั้งหมด', 'b') + rates('b')) +
     box('📦', 'กล่อง', 'กล่องของลูกค้าที่เข้ารับทันเวลา / ล่าช้า / กำลังเข้าคลัง', rTotal('กล่องทั้งหมด', 'i') + rates('i')) +
-    '<p class="pv-foot pv-admin">🔒 เทียบช่วงก่อน: จำนวน = % เปลี่ยนแปลง · อัตรา = จุด · <span class="pv-g">น้ำเงิน = ดีขึ้น</span> · <span class="pv-b">แดง = แย่ลง</span> · "กำลังเข้าคลัง" เป็นรถของวันนี้ที่ยังไม่ถึงคลัง' + (dcSel ? '' : ' · รายชื่อ DC ในกรอบบนเรียงจาก % ดีที่สุด') + '</p>';
+    '<p class="pv-foot pv-admin">🔒 เทียบช่วงก่อน: จำนวน = % เปลี่ยนแปลง · อัตรา = จุด · <span class="pv-g">น้ำเงิน = ดีขึ้น</span> · <span class="pv-b">แดง = แย่ลง</span> · รถของวันนี้ที่ยังไม่ถึงคลัง: มีเวลาประมาณการ = นับเป็น Ontime/Delay แบบคาดการณ์ (≈) · ประมาณไม่ได้ = "กำลังเข้าคลัง" · ลูกค้าที่ยังไม่มีบิล/กล่อง ใช้ค่าประมาณการจากประวัติ' + (C.all.t.fc || C.all.b.est || C.all.i.est ? ' · <b>ตอนนี้: คาดการณ์ ' + fmtInt(C.all.t.fc) + ' เที่ยว · บิลประมาณการ ' + fmtInt(C.all.b.est) + ' · กล่องประมาณการ ' + fmtInt(C.all.i.est) + '</b>' : '') + (dcSel ? '' : ' · รายชื่อ DC ในกรอบบนเรียงจาก % ดีที่สุด') + '</p>';
 }
 // ===================== [เพิ่ม 26/11/2569] เวลาประมาณการถึงคลัง (ETA) ของรถที่กำลังเข้าคลัง =====================
 // ฐาน: เวลาออกจากลูกค้ารายล่าสุด (ถ้ายังไม่ออก = เวลาเข้า + เวลาจอดเฉลี่ย) + จุดที่ยังไม่ได้ไป × รอบต่อจุดเฉลี่ย + เวลากลับคลังเฉลี่ย
